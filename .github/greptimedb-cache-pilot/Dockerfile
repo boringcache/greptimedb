@@ -3,13 +3,15 @@ FROM public.ecr.aws/i8k6a5e1/greptime/dev-builder-ubuntu:1.98.1-7f0f592b-2026100
 WORKDIR /greptimedb
 ARG SOURCE_COMMIT
 ENV CARGO_TARGET_DIR=/out/target
-RUN --mount=type=bind,target=/greptimedb \
+RUN --mount=type=bind,target=/greptimedb,rw \
     --mount=type=cache,target=/root/.cargo/registry,sharing=locked \
     --mount=type=cache,target=/root/.cargo/git,sharing=locked \
     --mount=type=cache,target=/out/target,sharing=locked \
     test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT" && \
     make build CARGO_PROFILE=nightly FEATURES=servers/dashboard && \
-    install -Dm755 /out/target/nightly/greptime /release/greptime
+    install -Dm755 /out/target/nightly/greptime /release/greptime && \
+    /release/greptime --version > /release/version.txt && \
+    grep -Fx "commit: $SOURCE_COMMIT" /release/version.txt
 
 FROM scratch
-COPY --from=builder /release/greptime /greptime
+COPY --from=builder /release/ /

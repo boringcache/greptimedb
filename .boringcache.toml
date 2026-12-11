@@ -1,7 +1,7 @@
 workspace = "boringcache/greptimedb-pilot"
 
 [adapters.docker]
-tag = "greptimedb-amd64-release-20261211-a"
+tag = "greptimedb-amd64-release-20261211-b"
 no-git = true
 mount-cache = true
 fail-on-cache-error = true

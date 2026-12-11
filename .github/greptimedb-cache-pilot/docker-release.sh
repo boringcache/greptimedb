@@ -23,4 +23,4 @@ if [[ "$phase" == cold ]]; then operation=--write; fi
 file "$output/greptime" | tee "$output/file.txt"
 grep -q 'ELF 64-bit.*x86-64' "$output/file.txt"
 shasum -a 256 "$output/greptime" | tee "$output/sha256.txt"
-strings "$output/greptime" | grep -F "$source_commit" > "$output/commit.txt"
+grep -Fx "commit: $source_commit" "$output/version.txt"
