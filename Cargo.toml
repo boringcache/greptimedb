@@ -238,7 +238,7 @@ prost-build = "0.14"
 prost-types = "0.14"
 protoc-bin-vendored = "3.2"
 raft-engine = { version = "0.4.1", default-features = false }
-rand = "0.9"
+rand = "0.10"
 ratelimit = "0.10"
 rcgen = "0.13.2"
 ref-cast = "1"
