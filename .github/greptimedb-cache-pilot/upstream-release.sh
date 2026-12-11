@@ -28,7 +28,8 @@ if ! command -v docker >/dev/null || ! command -v make >/dev/null; then
   apt-get -o DPkg::Lock::Timeout=120 install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin
 fi
 if ! docker info >/dev/null 2>&1; then
-  dockerd --exec-opt native.cgroupdriver=cgroupfs > "$evidence/dockerd.log" 2>&1 &
+  daemon_log=$(mktemp)
+  dockerd --exec-opt native.cgroupdriver=cgroupfs > "$daemon_log" 2>&1 &
   docker_pid=$!
   trap 'kill "$docker_pid" 2>/dev/null || true' EXIT
   for _ in {1..20}; do
@@ -36,6 +37,10 @@ if ! docker info >/dev/null 2>&1; then
     kill -0 "$docker_pid" 2>/dev/null || break
     sleep 1
   done
+  if ! docker info >/dev/null 2>&1; then
+    tail -100 "$daemon_log" >&2
+    exit 1
+  fi
 fi
 docker version --format '{{.Server.Version}}' > "$evidence/docker-version.txt"
 docker buildx version >> "$evidence/docker-version.txt"
