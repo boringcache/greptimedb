@@ -1,0 +1,104 @@
+name: GreptimeDB Clippy cache pilot
+run-name: Clippy cache pilot / ${{ inputs.backend }} / ${{ inputs.phase }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      backend:
+        description: Cache provider or BoringCache enrollment
+        type: choice
+        required: true
+        options:
+          - github
+          - boringcache
+          - enroll
+      phase:
+        description: Seed, same-source restore, or changed-source restore
+        type: choice
+        required: true
+        options:
+          - cold
+          - replay
+          - changed
+        default: cold
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-pilot-clippy-${{ inputs.backend }}
+  cancel-in-progress: false
+
+jobs:
+  enroll:
+    if: github.repository_id == '1492901701' && github.ref == 'refs/heads/main' && inputs.backend == 'enroll'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Connect the pilot workspace
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 --proto '=https' --proto-redir '=https' \
+            https://artifacts.boringcache.com/releases/cli/v1.53.0/boringcache-linux-musl-amd64 \
+            --output "$RUNNER_TEMP/boringcache"
+          echo "88aca5010852e1c4708e17bc80c2ed355e632beeb9322f291f1ac5891fba0c56  $RUNNER_TEMP/boringcache" | sha256sum --check
+          chmod 0755 "$RUNNER_TEMP/boringcache"
+          "$RUNNER_TEMP/boringcache" ci connect --oidc-provider github-actions
+
+  clippy:
+    if: github.repository_id == '1492901701' && github.ref == 'refs/heads/main' && inputs.backend != 'enroll'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SOURCE_COMMIT: ${{ inputs.phase == 'changed' && '4398648f0af2ce3cc2960014c860d06266adc942' || 'ef0b90c6f8de3682e0b1ad84b4151ea0afaf1559' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: GreptimeTeam/greptimedb
+          ref: ${{ env.SOURCE_COMMIT }}
+          path: workload
+          persist-credentials: false
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2
+        with:
+          tool: protoc@3.23.4
+      - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          cache: false
+          components: clippy
+      - name: Record inputs
+        run: |
+          test "$(git -C workload rev-parse HEAD)" = "$SOURCE_COMMIT"
+          cmp rust-toolchain.toml workload/rust-toolchain.toml
+          lscpu
+          rustc -Vv
+          cargo clippy --version
+      - name: Restore native Rust cache
+        if: inputs.backend == 'github'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          prefix-key: greptimedb-pilot-clippy-20261211
+          shared-key: check-lint
+          workspaces: workload
+          cache-all-crates: 'true'
+          save-if: ${{ github.ref == 'refs/heads/main' && inputs.phase == 'cold' }}
+      - name: Restore BoringCache Rust cache
+        if: inputs.backend == 'boringcache'
+        uses: boringcache/one@5f8d847867f86f6de491c92cc7211a7988e704de # v1.53.0
+        with:
+          mode: archive
+          cache-profiles: clippy
+          trust-policy: ${{ inputs.phase == 'cold' && 'publish' || 'restore' }}
+          fail-on-cache-error: 'true'
+          fail-on-cache-miss: ${{ inputs.phase != 'cold' }}
+      - name: Run upstream Clippy
+        working-directory: workload
+        run: /usr/bin/time -p make clippy

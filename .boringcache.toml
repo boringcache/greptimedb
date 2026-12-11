@@ -1,0 +1,25 @@
+workspace = "boringcache/greptimedb-pilot"
+
+[adapters.docker]
+tag = "greptimedb-amd64-release-20261211-a"
+no-git = true
+mount-cache = true
+fail-on-cache-error = true
+
+[entries.clippy-registry]
+tag = "greptimedb-clippy-registry-rust-1.98.1"
+path = "~/.cargo/registry"
+exclude = ["src/"]
+
+[entries.clippy-git]
+tag = "greptimedb-clippy-git-rust-1.98.1"
+path = "~/.cargo/git"
+exclude = ["checkouts/"]
+
+[entries.clippy-target]
+tag = "greptimedb-clippy-target-rust-1.98.1"
+path = "workload/target"
+exclude = ["debug/incremental/", ".rustc_info.json"]
+
+[profiles.clippy]
+entries = ["clippy-registry", "clippy-git", "clippy-target"]
