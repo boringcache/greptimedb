@@ -90,15 +90,23 @@ jobs:
           workspaces: workload
           cache-all-crates: 'true'
           save-if: ${{ github.ref == 'refs/heads/main' && inputs.phase == 'cold' }}
-      - name: Restore BoringCache Rust cache
-        if: inputs.backend == 'boringcache'
+      - name: Seed BoringCache Rust cache
+        if: inputs.backend == 'boringcache' && inputs.phase == 'cold'
         uses: boringcache/one@5f8d847867f86f6de491c92cc7211a7988e704de # v1.53.0
         with:
           mode: archive
           cache-profiles: clippy
-          trust-policy: ${{ inputs.phase == 'cold' && 'publish' || 'restore' }}
+          trust-policy: publish
           fail-on-cache-error: 'true'
-          fail-on-cache-miss: ${{ inputs.phase != 'cold' }}
+      - name: Restore BoringCache Rust cache
+        if: inputs.backend == 'boringcache' && inputs.phase != 'cold'
+        uses: boringcache/one@5f8d847867f86f6de491c92cc7211a7988e704de # v1.53.0
+        with:
+          mode: archive
+          cache-profiles: clippy
+          trust-policy: restore
+          fail-on-cache-error: 'true'
+          fail-on-cache-miss: 'true'
       - name: Run upstream Clippy
         working-directory: workload
         run: /usr/bin/time -p make clippy
